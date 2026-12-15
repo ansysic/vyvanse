@@ -20,6 +20,7 @@ final class WakeController: ObservableObject {
     @Published private(set) var session: Session
     @Published var errorMessage: String?
     private var expiry: Task<Void, Never>?
+    private var countdownRefresh: Timer?
     private static let displayKey = "keepDisplayAwake"
 
     init() {
@@ -42,12 +43,22 @@ final class WakeController: ObservableObject {
         errorMessage = nil
         expiry?.cancel()
         expiry = nil
+        countdownRefresh?.invalidate()
+        countdownRefresh = nil
         guard case .timed(_, let end) = session.mode else { return }
+        // Common run-loop modes keep the menu's countdown refreshing while it is open.
+        let refresh = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.objectWillChange.send() }
+        }
+        RunLoop.main.add(refresh, forMode: .common)
+        countdownRefresh = refresh
         // This runs independently of the popover. ContinuousClock counts time asleep.
         expiry = Task { [weak self] in
             do {
                 try await Task.sleep(until: end, clock: .continuous)
                 guard !Task.isCancelled else { return }
+                self?.countdownRefresh?.invalidate()
+                self?.countdownRefresh = nil
                 self?.session.stop()
             } catch {
                 // The session was replaced or stopped.

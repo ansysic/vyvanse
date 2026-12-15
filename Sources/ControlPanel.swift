@@ -79,6 +79,8 @@ struct ControlPanel: View {
 
         Divider()
 
+        Text("Vyvanse \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown")")
+
         Button("Quit Vyvanse") {
             controller.setMode(.off)
             NSApp.terminate(nil)

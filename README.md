@@ -20,6 +20,7 @@ This builds and locally signs the app, copies it to `~/Applications`, and opens 
 - The remaining time and end time appear at the top of the menu.
 - **Keep Display Awake** defaults to on. Turn it off to let the screen sleep during a download or long job. Changing it preserves the current timer and the preference is saved.
 - **Launch at Login** is optional. Vyvanse always starts with sleep prevention off.
+- The app version appears near the bottom of the menu.
 
 Turning the session off, quitting, or reaching the deadline releases Vyvanse’s request to stay awake. Normal sleep settings then apply. The app does not override closing a laptop lid or choosing Sleep manually.
 
