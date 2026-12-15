@@ -43,6 +43,7 @@ struct CapsuleIcon: View {
 
             context.translateBy(x: rect.midX, y: rect.midY)
             context.rotate(by: .pi / 4)
+            context.scaleBy(x: 1.2, y: 1.2)
 
             context.setFillColor(upperFill)
             context.move(to: CGPoint(x: upperEdgeX, y: radius))
