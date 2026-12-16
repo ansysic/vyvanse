@@ -19,12 +19,15 @@ struct ControlPanel: View {
 
     @ObservedObject var controller: WakeController
     @ObservedObject var updater: AppUpdater
-    @State private var loginRevision = 0
+    // Spelled out instead of @State: newer SDKs resolve @State to a SwiftUI
+    // macro whose plugin ships only with Xcode, and updates build with the
+    // Command Line Tools.
+    private let loginRevision = State(initialValue: 0)
 
     private var session: Session { controller.session }
 
     var body: some View {
-        let _ = loginRevision
+        let _ = loginRevision.wrappedValue
         let loginStatus = SMAppService.mainApp.status
 
         Text(statusText)
@@ -138,6 +141,6 @@ struct ControlPanel: View {
         } catch {
             NSApp.presentError(error)
         }
-        loginRevision += 1
+        loginRevision.wrappedValue += 1
     }
 }

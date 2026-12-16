@@ -1,28 +1,23 @@
 import SwiftUI
 
 struct CapsuleIcon: View {
-    @Environment(\.colorScheme) private var colorScheme
     let active: Bool
 
-    private static let lightActive = draw(gray: 0, opacity: 1)
-    private static let lightIdle = draw(gray: 0, opacity: 0.5)
-    private static let darkActive = draw(gray: 1, opacity: 1)
-    private static let darkIdle = draw(gray: 1, opacity: 0.5)
+    // Template images get the same menu bar tint and vibrancy as the system
+    // icons, so only the relative alpha of each half is encoded here.
+    private static let activeIcon = draw(opacity: 1)
+    private static let idleIcon = draw(opacity: 0.5)
 
-    private var icon: NSImage {
-        if colorScheme == .dark {
-            return active ? Self.darkActive : Self.darkIdle
-        }
-        return active ? Self.lightActive : Self.lightIdle
-    }
+    // Measured in the menu bar: the battery's empty part matches a template
+    // at exactly 0.5 alpha, the same secondary opacity SF Symbols use.
+    private static let secondaryOpacity: CGFloat = 0.5
 
     var body: some View {
-        Image(nsImage: icon)
-            .renderingMode(.original)
+        Image(nsImage: active ? Self.activeIcon : Self.idleIcon)
             .accessibilityLabel(active ? "Vyvanse, keeping awake" : "Vyvanse, off")
     }
 
-    private static func draw(gray: CGFloat, opacity: CGFloat) -> NSImage {
+    private static func draw(opacity: CGFloat) -> NSImage {
         let radius: CGFloat = 4.2
         let halfStraight: CGFloat = 5.7
         let gap: CGFloat = 1.75
@@ -46,13 +41,13 @@ struct CapsuleIcon: View {
                 context.fillPath()
             }
 
-            context.setFillColor(gray: gray, alpha: opacity)
+            context.setFillColor(gray: 0, alpha: opacity)
             context.addArc(
                 center: CGPoint(x: -halfStraight, y: 0), radius: radius,
                 startAngle: .pi / 2, endAngle: 3 * .pi / 2, clockwise: false)
             finishHalf(offset: 0)
 
-            context.setFillColor(gray: gray, alpha: opacity * 0.65)
+            context.setFillColor(gray: 0, alpha: opacity * secondaryOpacity)
             context.addArc(
                 center: CGPoint(x: halfStraight, y: 0), radius: radius,
                 startAngle: .pi / 2, endAngle: -.pi / 2, clockwise: true)
@@ -60,7 +55,7 @@ struct CapsuleIcon: View {
 
             return true
         }
-        image.isTemplate = false
+        image.isTemplate = true
         return image
     }
 }
