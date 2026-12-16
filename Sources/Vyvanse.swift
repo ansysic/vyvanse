@@ -7,7 +7,7 @@ struct Vyvanse: App {
 
     var body: some Scene {
         MenuBarExtra {
-            ControlPanel(controller: controller)
+            ControlPanel(controller: controller, updater: controller.updater)
         } label: {
             CapsuleIcon(active: controller.session.isActive)
         }
@@ -19,6 +19,7 @@ struct Vyvanse: App {
 final class WakeController: ObservableObject {
     @Published private(set) var session: Session
     @Published var errorMessage: String?
+    let updater = AppUpdater()
     private var expiry: Task<Void, Never>?
     private var countdownRefresh: Timer?
     private static let displayKey = "keepDisplayAwake"
@@ -27,6 +28,7 @@ final class WakeController: ObservableObject {
         let defaults = UserDefaults.standard
         defaults.register(defaults: [Self.displayKey: true])
         session = Session(display: defaults.bool(forKey: Self.displayKey))
+        updater.start { [weak self] in self?.session.isActive == false }
     }
 
     func setMode(_ mode: Session.Mode, display: Bool? = nil) {
@@ -45,6 +47,7 @@ final class WakeController: ObservableObject {
         expiry = nil
         countdownRefresh?.invalidate()
         countdownRefresh = nil
+        updater.installIfReady()
         guard case .timed(_, let end) = session.mode else { return }
         // Common run-loop modes keep the menu's countdown refreshing while it is open.
         let refresh = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
@@ -60,6 +63,7 @@ final class WakeController: ObservableObject {
                 self?.countdownRefresh?.invalidate()
                 self?.countdownRefresh = nil
                 self?.session.stop()
+                self?.updater.installIfReady()
             } catch {
                 // The session was replaced or stopped.
             }

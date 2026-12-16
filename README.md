@@ -25,3 +25,21 @@ make install
 Once finished, Vyvanse opens automatically in your menu bar.
 
 If macOS prompts you to install Command Line Developer Tools, accept the prompt and run the commands again when it completes.
+
+## Updates
+
+Vyvanse checks GitHub Releases on launch and every 24 hours. You can also choose **Check for Updates**. Only a newer stable release triggers a download. If you have an older build without this updater, quit it and install this version manually once on each Mac.
+
+Before extracting any source, Vyvanse verifies an Ed25519 signature covering the version and archive. Your Mac then builds the app with the Command Line Tools and signs it locally with an ad-hoc signature. Each Mac needs internet access and a writable app folder. Only the publisher needs the private key.
+
+Installation waits until the keep-awake session ends. Quitting discards a pending installation. If the replacement fails to launch or does not signal startup within 30 seconds, the installer attempts to restore the previous app.
+
+## Publishing a release
+
+Use the publishing machine with Python 3, Git, OpenSSL 3 or later and an authenticated GitHub CLI. Set `OPENSSL` to the OpenSSL executable if it isn't on your path. Keep the private key at `~/.config/vyvanse/signing.key` with permissions `600` and store an encrypted backup separately. The matching public key in `UpdateKey.txt` ships with the app. Losing the private key requires a manual installation to establish trust in a new key.
+
+1. Update `CFBundleShortVersionString` in `Info.plist` to a higher `x.y.z` version and increment `CFBundleVersion`. Commit and push the release commit.
+2. Run `make test` on macOS and `make test-release` on the publishing machine. Optionally run `make package VERSION=1.0.2` to produce the signed files locally.
+3. From the clean checkout, run `make release VERSION=1.0.2` with the committed version. This signs a Git archive of HEAD and publishes both the archive and detached signature to the GitHub release tagged `v1.0.2` in `ansysic/vyvanse`.
+
+Signing happens locally. No GitHub Actions secrets or Apple Developer ID are needed.

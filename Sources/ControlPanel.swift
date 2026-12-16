@@ -18,6 +18,7 @@ struct ControlPanel: View {
     ]
 
     @ObservedObject var controller: WakeController
+    @ObservedObject var updater: AppUpdater
     @State private var loginRevision = 0
 
     private var session: Session { controller.session }
@@ -81,7 +82,24 @@ struct ControlPanel: View {
 
         Text("Vyvanse \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown")")
 
+        switch updater.status {
+        case .checking:
+            Text("Checking for and preparing updates…")
+        case .ready:
+            Text("Update ready — installs when inactive")
+        case .upToDate:
+            Text("Vyvanse is up to date")
+        case .failed(let message):
+            Text(message)
+        case .idle:
+            EmptyView()
+        }
+
+        Button("Check for Updates") { updater.checkForUpdates() }
+            .disabled(updater.isBusy)
+
         Button("Quit Vyvanse") {
+            updater.discardPendingUpdate()
             controller.setMode(.off)
             NSApp.terminate(nil)
         }
