@@ -77,11 +77,14 @@ struct ControlPanel: View {
 
         Text("Vyvanse \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown")")
 
-        if updater.availableVersion != nil {
+        if updater.isInstalling {
+            Text(session.isActive ? "Will Install When Inactive" : "Installing Update…")
+        } else if updater.check == .manual {
+            Text("Checking for Updates…")
+        } else if updater.availableVersion != nil {
             Button("Install Update") { updater.installUpdate() }
-                .disabled(updater.isInstalling)
         } else {
-            Button("Check for Updates") { updater.checkForUpdates() }
+            Button("Check for Updates") { updater.checkForUpdates(.manual) }
         }
 
         Button("Quit Vyvanse") {
