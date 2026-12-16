@@ -54,7 +54,7 @@ struct UpdateRelease: Decodable {
         return data
     }
 
-    static func download(installed: String, key: Data) async throws -> (String, Data)? {
+    static func availableVersion(installed: String) async throws -> String? {
         let latest = URL(string: "https://api.github.com/repos/ansysic/vyvanse/releases/latest")!
         let metadata: Data
         do {
@@ -64,11 +64,14 @@ struct UpdateRelease: Decodable {
             return nil
         }
         let release = try JSONDecoder().decode(Self.self, from: metadata)
-        guard let version = try release.newerVersion(than: installed) else { return nil }
+        return try release.newerVersion(than: installed)
+    }
+
+    static func download(version: String, key: Data) async throws -> Data {
         let url = URL(string: "https://github.com/ansysic/vyvanse/releases/download/v\(version)/Vyvanse-\(version).tar.gz")!
         let signature = try await fetch(url.appendingPathExtension("sig"), limit: 64)
         let archive = try await fetch(url, limit: 16_000_000)
         try verify(archive, version: version, signature: signature, key: key)
-        return (version, archive)
+        return archive
     }
 }

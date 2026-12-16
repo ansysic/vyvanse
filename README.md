@@ -28,7 +28,7 @@ If macOS prompts you to install Command Line Developer Tools, accept the prompt 
 
 ## Updates
 
-Vyvanse checks GitHub Releases on launch and every 24 hours. You can also choose **Check for Updates**. Only a newer stable release triggers a download. If you have an older build without this updater, quit it and install this version manually once on each Mac.
+Vyvanse checks GitHub Releases on launch and every 24 hours. You can also choose **Check for Updates**. If a newer stable release is available, the same menu item changes to **Install Update**. Choose it to download and build the update. Otherwise the menu stays unchanged. If you have an older build without this updater, quit it and install this version manually once on each Mac.
 
 Before extracting any source, Vyvanse verifies an Ed25519 signature covering the version and archive. Your Mac then builds the app with the Command Line Tools and signs it locally with an ad-hoc signature. Each Mac needs internet access and a writable app folder. Only the publisher needs the private key.
 

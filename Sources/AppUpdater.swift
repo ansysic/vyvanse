@@ -4,13 +4,9 @@ import Foundation
 
 @MainActor
 final class AppUpdater: ObservableObject {
-    enum Status {
-        case idle, checking, ready, upToDate
-        case failed(String)
-    }
-
-    @Published private(set) var status: Status = .idle
-    @Published private(set) var isBusy = false
+    @Published private(set) var availableVersion: String?
+    @Published private(set) var isInstalling = false
+    private var isChecking = false
     private var canInstall: (() -> Bool)?
     private var stage: URL?
     private var timer: Timer?
@@ -24,12 +20,12 @@ final class AppUpdater: ObservableObject {
             let marker = Self.directory(id).appendingPathComponent("started")
             try? Data().write(to: marker, options: .withoutOverwriting)
         } else if args.contains("--vyvanse-rollback") {
-            status = .failed("Update failed. Restored the previous version.")
+            NSLog("Vyvanse restored the previous version after an update failure.")
         } else {
-            checkForUpdates(manual: false)
+            checkForUpdates()
         }
         timer = Timer.scheduledTimer(withTimeInterval: 24 * 60 * 60, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.checkForUpdates(manual: false) }
+            Task { @MainActor in self?.checkForUpdates() }
         }
     }
 
@@ -37,36 +33,41 @@ final class AppUpdater: ObservableObject {
         FileManager.default.temporaryDirectory.appendingPathComponent("vyvanse-update-\(id.uuidString)")
     }
 
-    func checkForUpdates(manual: Bool = true) {
-        guard !isBusy else { return }
-        isBusy = true
-        status = manual ? .checking : .idle
+    func checkForUpdates() {
+        guard !isChecking, !isInstalling,
+              let installed = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        else { return }
+        isChecking = true
+        Task {
+            defer { isChecking = false }
+            do {
+                let version = try await UpdateRelease.availableVersion(installed: installed)
+                if !isInstalling, version != availableVersion { availableVersion = version }
+            } catch {
+                NSLog("Vyvanse update check failed: %@", error.localizedDescription)
+            }
+        }
+    }
+
+    func installUpdate() {
+        guard let version = availableVersion, !isInstalling else { return }
+        isInstalling = true
         Task {
             let directory = Self.directory(UUID())
             do {
-                guard let installed = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-                      let file = Bundle.main.url(forResource: "UpdateKey", withExtension: "txt"),
+                guard let file = Bundle.main.url(forResource: "UpdateKey", withExtension: "txt"),
                       let key = Data(base64Encoded: try String(contentsOf: file, encoding: .utf8)
                         .trimmingCharacters(in: .whitespacesAndNewlines)) else {
                     throw UpdateRelease.Failure.invalidRelease
                 }
-                guard let (version, archive) = try await UpdateRelease.download(installed: installed, key: key) else {
-                    status = manual ? .upToDate : .idle
-                    isBusy = false
-                    return
-                }
+                let archive = try await UpdateRelease.download(version: version, key: key)
                 try await Self.prepare(archive, version: version, in: directory)
                 stage = directory
-                status = .ready
                 installIfReady()
             } catch {
                 try? FileManager.default.removeItem(at: directory)
-                isBusy = false
-                if error is UpdateRelease.Failure {
-                    status = .failed("Could not verify the update.")
-                } else if manual || !(error is URLError) {
-                    status = .failed("Update failed. Check your connection and developer tools.")
-                }
+                isInstalling = false
+                NSLog("Vyvanse update preparation failed: %@", error.localizedDescription)
             }
         }
     }
@@ -101,7 +102,7 @@ final class AppUpdater: ObservableObject {
     }
 
     func installIfReady() {
-        guard case .ready = status, canInstall?() == true, let stage else { return }
+        guard canInstall?() == true, let stage else { return }
         do {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -112,8 +113,8 @@ final class AppUpdater: ObservableObject {
             NSApp.terminate(nil)
         } catch {
             discardPendingUpdate()
-            isBusy = false
-            status = .failed("Could not install the update.")
+            isInstalling = false
+            NSLog("Vyvanse installation failed: %@", error.localizedDescription)
         }
     }
 }

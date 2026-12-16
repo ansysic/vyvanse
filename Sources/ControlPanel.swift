@@ -73,30 +73,16 @@ struct ControlPanel: View {
             )
         }
 
-        if let message = controller.errorMessage {
-            Divider()
-            Text(message)
-        }
-
         Divider()
 
         Text("Vyvanse \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown")")
 
-        switch updater.status {
-        case .checking:
-            Text("Checking for and preparing updates…")
-        case .ready:
-            Text("Update ready — installs when inactive")
-        case .upToDate:
-            Text("Vyvanse is up to date")
-        case .failed(let message):
-            Text(message)
-        case .idle:
-            EmptyView()
+        if updater.availableVersion != nil {
+            Button("Install Update") { updater.installUpdate() }
+                .disabled(updater.isInstalling)
+        } else {
+            Button("Check for Updates") { updater.checkForUpdates() }
         }
-
-        Button("Check for Updates") { updater.checkForUpdates() }
-            .disabled(updater.isBusy)
 
         Button("Quit Vyvanse") {
             updater.discardPendingUpdate()
@@ -146,9 +132,8 @@ struct ControlPanel: View {
             } else {
                 try SMAppService.mainApp.unregister()
             }
-            controller.errorMessage = nil
         } catch {
-            controller.errorMessage = "Launch at login: \(error.localizedDescription)"
+            NSApp.presentError(error)
         }
         loginRevision += 1
     }

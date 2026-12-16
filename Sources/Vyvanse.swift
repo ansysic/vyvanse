@@ -18,7 +18,6 @@ struct Vyvanse: App {
 @MainActor
 final class WakeController: ObservableObject {
     @Published private(set) var session: Session
-    @Published var errorMessage: String?
     let updater = AppUpdater()
     private var expiry: Task<Void, Never>?
     private var countdownRefresh: Timer?
@@ -37,12 +36,11 @@ final class WakeController: ObservableObject {
                 try PowerAssertion(display: $0, timeout: $1)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            NSApp.presentError(error)
             return
         }
 
         if let display { UserDefaults.standard.set(display, forKey: Self.displayKey) }
-        errorMessage = nil
         expiry?.cancel()
         expiry = nil
         countdownRefresh?.invalidate()
