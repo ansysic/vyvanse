@@ -32,6 +32,12 @@ struct ControlPanel: View {
 
         Text(statusText)
 
+        if case .timed(let minutes, _) = session.mode {
+            Button("Restart") {
+                controller.setMode(.timer(minutes: minutes))
+            }
+        }
+
         if session.isActive {
             Button("Turn Off") {
                 controller.setMode(.off)
