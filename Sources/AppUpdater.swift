@@ -216,7 +216,15 @@ final class AppUpdater: ObservableObject {
                     continuation.resume(throwing: CocoaError(.executableLoad))
                 }
             }
-            do { try process.run() } catch { continuation.resume(throwing: error) }
+            do {
+                try process.run()
+                // A hung build would otherwise block every later update check.
+                DispatchQueue.global().asyncAfter(deadline: .now() + 10 * 60) {
+                    if process.isRunning { process.terminate() }
+                }
+            } catch {
+                continuation.resume(throwing: error)
+            }
         }
     }
 

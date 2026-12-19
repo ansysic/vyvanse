@@ -33,6 +33,7 @@ final class WakeController: ObservableObject {
     let updater = AppUpdater()
     private var expiry: Task<Void, Never>?
     private var countdownRefresh: Timer?
+    private var wakeObserver: NSObjectProtocol?
     private static let displayKey = "keepDisplayAwake"
 
     init() {
@@ -40,6 +41,12 @@ final class WakeController: ObservableObject {
         defaults.register(defaults: [Self.displayKey: true])
         session = Session(display: defaults.bool(forKey: Self.displayKey))
         updater.start { [weak self] in self?.session.isActive == false }
+        // Run-loop timers pause during system sleep, so the countdown is stale on wake.
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.refreshCountdown() }
+        }
     }
 
     func setMode(_ mode: Session.Mode, display: Bool? = nil) {
@@ -59,12 +66,7 @@ final class WakeController: ObservableObject {
         countdownRefresh = nil
         updater.installIfReady()
         guard case .timed(_, let end) = session.mode else { return }
-        // Common run-loop modes keep the menu's countdown refreshing while it is open.
-        let refresh = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.objectWillChange.send() }
-        }
-        RunLoop.main.add(refresh, forMode: .common)
-        countdownRefresh = refresh
+        scheduleCountdownRefresh()
         // This runs independently of the popover. ContinuousClock counts time asleep.
         expiry = Task { [weak self] in
             do {
@@ -78,5 +80,25 @@ final class WakeController: ObservableObject {
                 // The session was replaced or stopped.
             }
         }
+    }
+
+    /// The countdown shows whole minutes, so wake up only when the minute changes.
+    private func scheduleCountdownRefresh() {
+        countdownRefresh?.invalidate()
+        countdownRefresh = nil
+        guard let remaining = session.mode.secondsLeft(at: .now), remaining > 0 else { return }
+        // One-shot and rescheduled from the deadline, so it realigns after any drift.
+        let refresh = Timer(timeInterval: remaining.truncatingRemainder(dividingBy: 60), repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.refreshCountdown() }
+        }
+        refresh.tolerance = 1
+        // Common run-loop modes keep the menu's countdown refreshing while it is open.
+        RunLoop.main.add(refresh, forMode: .common)
+        countdownRefresh = refresh
+    }
+
+    private func refreshCountdown() {
+        objectWillChange.send()
+        scheduleCountdownRefresh()
     }
 }

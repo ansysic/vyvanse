@@ -8,7 +8,13 @@ case "$1" in
         # The installed app verified the signature over the version and archive.
         mkdir "$stage/source"
         /usr/bin/tar -xzf "$stage/source.tar.gz" -C "$stage/source"
-        /usr/bin/make -C "$stage/source" app
+        # Build in the background: a trap only runs once the shell is waiting,
+        # and the app's timeout has to stop the build, not just this script.
+        /usr/bin/make -C "$stage/source" app &
+        build=$!
+        trap 'kill "$build" 2>/dev/null' TERM
+        wait "$build"
+        trap - TERM
         app="$stage/source/build/Vyvanse.app"
         test -x "$app/Contents/MacOS/Vyvanse"
         test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$version"
