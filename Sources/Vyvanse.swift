@@ -9,9 +9,21 @@ struct Vyvanse: App {
         MenuBarExtra {
             ControlPanel(controller: controller, updater: controller.updater)
         } label: {
-            CapsuleIcon(active: controller.session.isActive)
+            MenuBarIcon(controller: controller, updater: controller.updater)
         }
         .menuBarExtraStyle(.menu)
+    }
+}
+
+@MainActor
+private struct MenuBarIcon: View {
+    @ObservedObject var controller: WakeController
+    @ObservedObject var updater: AppUpdater
+
+    var body: some View {
+        CapsuleIcon(
+            active: controller.session.isActive,
+            showsUpdate: updater.availableVersion != nil || updater.isInstalling)
     }
 }
 
