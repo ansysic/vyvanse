@@ -6,33 +6,107 @@ import Foundation
 final class AppUpdater: ObservableObject {
     enum Check { case background, manual }
 
+    private static let updateInterval: TimeInterval = 24 * 60 * 60
+    private static let wakeDelay: TimeInterval = 15
+    private static let retryDelays: [TimeInterval] = [60, 5 * 60, 15 * 60, 60 * 60]
+    private static let lastCheckKey = "lastUpdateCheck"
+
     @Published private(set) var availableVersion: String?
     @Published private(set) var isInstalling = false
     @Published private(set) var check: Check?
     private var canInstall: (() -> Bool)?
     private var stage: URL?
     private var timer: Timer?
+    private var wakeObserver: NSObjectProtocol?
+    private var retryCount = 0
+    private var lastCheck: Date? {
+        get { UserDefaults.standard.object(forKey: Self.lastCheckKey) as? Date }
+        set {
+            if let newValue {
+                UserDefaults.standard.set(newValue, forKey: Self.lastCheckKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: Self.lastCheckKey)
+            }
+        }
+    }
 
     func start(canInstall: @escaping () -> Bool) {
         self.canInstall = canInstall
+        // Run-loop timers pause during system sleep, so compare wall-clock time on wake.
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.didWake() }
+        }
         let args = CommandLine.arguments
         if let index = args.firstIndex(of: "--vyvanse-update"),
            args.indices.contains(index + 1), let id = UUID(uuidString: args[index + 1]) {
             // Let the external installer know this build reached app initialization.
             let marker = Self.directory(id).appendingPathComponent("started")
             try? Data().write(to: marker, options: .withoutOverwriting)
+            scheduleNextCheck()
         } else if args.contains("--vyvanse-rollback") {
             NSLog("Vyvanse restored the previous version after an update failure.")
+            scheduleNextCheck()
         } else {
             checkForUpdates(.background)
-        }
-        timer = Timer.scheduledTimer(withTimeInterval: 24 * 60 * 60, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.checkForUpdates(.background) }
         }
     }
 
     private static func directory(_ id: UUID) -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("vyvanse-update-\(id.uuidString)")
+    }
+
+    private func isDue(now: Date = Date.now) -> Bool {
+        guard let lastCheck else { return true }
+        return now.timeIntervalSince(lastCheck) >= Self.updateInterval
+    }
+
+    private func didWake() {
+        guard check == nil, !isInstalling else { return }
+        retryCount = 0
+        if isDue() {
+            // Give networking a moment to reconnect before checking.
+            scheduleTimer(after: Self.wakeDelay)
+        } else {
+            scheduleNextCheck()
+        }
+    }
+
+    private func scheduleNextCheck() {
+        let delay: TimeInterval
+        if let lastCheck {
+            delay = lastCheck.addingTimeInterval(Self.updateInterval).timeIntervalSinceNow
+        } else {
+            delay = Self.updateInterval
+        }
+        scheduleTimer(after: delay)
+    }
+
+    private func scheduleRetry() {
+        let delay = Self.retryDelays[min(retryCount, Self.retryDelays.count - 1)]
+        retryCount += 1
+        scheduleTimer(after: delay)
+    }
+
+    private func scheduleTimer(after delay: TimeInterval) {
+        timer?.invalidate()
+        let interval = max(0, delay)
+        let timer = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.timerFired() }
+        }
+        timer.tolerance = min(60, interval * 0.1)
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func timerFired() {
+        guard check == nil, !isInstalling else { return }
+        if isDue() {
+            checkForUpdates(.background)
+        } else {
+            scheduleNextCheck()
+        }
     }
 
     func checkForUpdates(_ request: Check) {
@@ -43,17 +117,25 @@ final class AppUpdater: ObservableObject {
             return
         }
         guard let installed = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        else { return }
+        else {
+            scheduleRetry()
+            return
+        }
         check = request
         Task {
             defer { check = nil }
             do {
                 let version = try await UpdateRelease.availableVersion(installed: installed)
-                guard !isInstalling else { return }
-                if version != availableVersion { availableVersion = version }
-                if check == .manual, version != nil { installUpdate() }
+                lastCheck = Date.now
+                retryCount = 0
+                if !isInstalling {
+                    if version != availableVersion { availableVersion = version }
+                    if check == .manual, version != nil { installUpdate() }
+                }
+                scheduleNextCheck()
             } catch {
                 NSLog("Vyvanse update check failed: %@", error.localizedDescription)
+                scheduleRetry()
             }
         }
     }
@@ -76,6 +158,7 @@ final class AppUpdater: ObservableObject {
             } catch {
                 try? FileManager.default.removeItem(at: directory)
                 isInstalling = false
+                scheduleNextCheck()
                 NSLog("Vyvanse update preparation failed: %@", error.localizedDescription)
             }
         }
@@ -123,6 +206,7 @@ final class AppUpdater: ObservableObject {
         } catch {
             discardPendingUpdate()
             isInstalling = false
+            scheduleNextCheck()
             NSLog("Vyvanse installation failed: %@", error.localizedDescription)
         }
     }
