@@ -16,16 +16,21 @@ struct CapsuleIcon: View {
     // at exactly 0.5 alpha, the same secondary opacity SF Symbols use.
     private static let secondaryOpacity: CGFloat = 0.5
 
-    var body: some View {
-        let icon: NSImage
+    private var icon: NSImage {
         if showsUpdate {
-            icon = active ? Self.activeUpdateIcon : Self.idleUpdateIcon
-        } else {
-            icon = active ? Self.activeIcon : Self.idleIcon
+            return active ? Self.activeUpdateIcon : Self.idleUpdateIcon
         }
-        let label = active ? "Vyvanse, keeping awake" : "Vyvanse, off"
+        return active ? Self.activeIcon : Self.idleIcon
+    }
+
+    private var label: String {
+        let status = active ? "Vyvanse, keeping awake" : "Vyvanse, off"
+        return showsUpdate ? status + ", update available" : status
+    }
+
+    var body: some View {
         Image(nsImage: icon)
-            .accessibilityLabel(showsUpdate ? label + ", update available" : label)
+            .accessibilityLabel(label)
     }
 
     private static func draw(opacity: CGFloat, showsUpdate: Bool) -> NSImage {
