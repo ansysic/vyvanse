@@ -91,9 +91,13 @@ struct ControlPanel: View {
         } else if updater.check == .manual {
             Text("Checking for Updates…")
         } else if updater.availableVersion != nil {
-            Button("Install Update") { updater.installUpdate() }
+            Button("Install Update") { updater.checkForUpdates(.manual) }
         } else {
             Button("Check for Updates") { updater.checkForUpdates(.manual) }
+        }
+
+        if let failure = updater.failure {
+            Text(failure)
         }
 
         Button("Quit Vyvanse") {
