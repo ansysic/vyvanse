@@ -55,6 +55,30 @@ struct SessionTests {
         }
         precondition(!session.isActive && held == nil)
 
+        // The battery limit has no deadline, so macOS must not time it out.
+        try session.update(to: .untilLowBattery, display: true, acquire: acquire)
+        precondition(session.isActive && held?.timeout == 0 && held?.display == true)
+        precondition(session.mode.secondsLeft(at: start) == nil)
+        precondition(!Battery(percent: 21, isDischarging: true).isLow)
+        precondition(Battery(percent: 20, isDischarging: true).isLow)
+        precondition(!Battery(percent: 5, isDischarging: false).isLow)
+
+        // Plugged in, any charge is fine. Unplugging at the limit ends the session.
+        let pluggedIn = Battery(percent: 20, isDischarging: false)
+        let unplugged = Battery(percent: 20, isDischarging: true)
+        precondition(!session.stopIfLow(Battery(percent: 21, isDischarging: true)))
+        precondition(!session.stopIfLow(pluggedIn) && session.isActive && held != nil)
+        precondition(session.stopIfLow(unplugged) && !session.isActive && held == nil)
+        // Reconnecting power doesn't resume it.
+        precondition(!session.stopIfLow(pluggedIn) && !session.isActive && held == nil)
+
+        // The other modes ignore the battery.
+        for mode in [Session.Mode.indefinite, .timer(minutes: 15, now: start)] {
+            try session.update(to: mode, display: true, now: start, acquire: acquire)
+            precondition(!session.stopIfLow(unplugged) && session.mode == mode && held != nil)
+        }
+        session.stop()
+
         let later = start + .seconds(1000)
         try session.update(to: .timer(minutes: 480, now: later), display: false, now: later, acquire: acquire)
         precondition(held?.timeout == 28_800)

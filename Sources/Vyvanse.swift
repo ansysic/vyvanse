@@ -30,7 +30,10 @@ private struct MenuBarIcon: View {
 @MainActor
 final class WakeController: ObservableObject {
     @Published private(set) var session: Session
+    /// The last known reading, or nil without a battery that can be monitored.
+    @Published private(set) var battery: Battery?
     let updater = AppUpdater()
+    private var batteryMonitor: BatteryMonitor?
     private var expiry: Task<Void, Never>?
     private var countdownRefresh: Timer?
     private var wakeObserver: NSObjectProtocol?
@@ -45,11 +48,24 @@ final class WakeController: ObservableObject {
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.refreshCountdown() }
+            Task { @MainActor in
+                self?.refreshCountdown()
+                self?.refreshBattery()
+            }
         }
+        batteryMonitor = BatteryMonitor { [weak self] reading in
+            Task { @MainActor in self?.apply(reading) }
+        }
+        refreshBattery()
     }
 
-    func setMode(_ mode: Session.Mode, display: Bool? = nil) {
+    func setMode(_ requested: Session.Mode, display: Bool? = nil) {
+        var mode = requested
+        if mode == .untilLowBattery {
+            // The menu can lag behind the battery, so keep the current session
+            // unless a fresh reading shows there is charge left to use.
+            if refreshBattery()?.isLow != false { mode = session.mode }
+        }
         do {
             try session.update(to: mode, display: display ?? session.display) {
                 try PowerAssertion(display: $0, timeout: $1)
@@ -80,6 +96,20 @@ final class WakeController: ObservableObject {
                 // The session was replaced or stopped.
             }
         }
+    }
+
+    /// Returns the fresh reading, keeping the last one on display if macOS reports none.
+    @discardableResult
+    private func refreshBattery() -> Battery? {
+        guard batteryMonitor != nil, let reading = Battery.current() else { return nil }
+        apply(reading)
+        return reading
+    }
+
+    private func apply(_ reading: Battery) {
+        guard reading != battery else { return }
+        battery = reading
+        if session.stopIfLow(reading) { updater.installIfReady() }
     }
 
     /// The countdown shows whole minutes, so wake up only when the minute changes.

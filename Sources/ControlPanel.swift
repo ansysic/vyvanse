@@ -58,6 +58,17 @@ struct ControlPanel: View {
             )
         )
 
+        if let battery = controller.battery {
+            Toggle(
+                "Until \(Battery.limit)% Battery",
+                isOn: Binding(
+                    get: { session.mode == .untilLowBattery },
+                    set: { controller.setMode($0 ? .untilLowBattery : .off) }
+                )
+            )
+            .disabled(battery.isLow)
+        }
+
         Divider()
 
         Toggle(
@@ -114,6 +125,8 @@ struct ControlPanel: View {
             return "Inactive"
         case .indefinite:
             return "Awake — Indefinitely"
+        case .untilLowBattery:
+            return "Awake — Until \(Battery.limit)% battery"
         case .timed:
             let seconds = session.mode.secondsLeft(at: .now) ?? 0
             let end = Date.now.addingTimeInterval(seconds)

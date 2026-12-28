@@ -4,7 +4,7 @@
 
 A minimal macOS menu bar app that keeps your Mac awake while an agent is running.
 
-Set a timer or leave it on indefinitely so long agent runs, builds, and background jobs finish without your Mac going to sleep.
+Set a timer, leave it on indefinitely, or run until 20% battery so long agent runs, builds, and background jobs finish without your Mac going to sleep.
 
 ## Install
 

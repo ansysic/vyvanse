@@ -3,6 +3,16 @@ import Foundation
 /// A claim on idle sleep, released when its last owner goes away.
 protocol SleepAssertion: AnyObject {}
 
+struct Battery: Equatable {
+    static let limit = 20
+
+    let percent: Int
+    let isDischarging: Bool
+
+    /// Low only matters while running on battery power.
+    var isLow: Bool { isDischarging && percent <= Self.limit }
+}
+
 struct Session {
     typealias Instant = ContinuousClock.Instant
     typealias Acquire = (_ display: Bool, _ timeout: TimeInterval) throws -> any SleepAssertion
@@ -10,6 +20,7 @@ struct Session {
     enum Mode: Equatable {
         case off
         case indefinite
+        case untilLowBattery
         case timed(minutes: Int, end: Instant)
 
         static func timer(minutes: Int, now: Instant = .now) -> Mode {
@@ -44,6 +55,13 @@ struct Session {
             mode = requested
         }
         self.display = display
+    }
+
+    /// Ends a battery-limited session once the battery is low. Returns whether it did.
+    mutating func stopIfLow(_ battery: Battery) -> Bool {
+        guard mode == .untilLowBattery, battery.isLow else { return false }
+        stop()
+        return true
     }
 
     mutating func stop() {
